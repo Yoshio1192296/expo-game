@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EXPO 2025 大阪・関西万博 公式当日予約チャレンジ</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --expo-red: #E60012;
+      --expo-blue: #004098;
+      --expo-bg: #F0F4F8;
+      --expo-border: #D1D5DB;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      text-align: center; background-color: var(--expo-bg); margin: 0; padding: 0; color: #1F2937;
+    }
+    header {
+      background: #FFF; border-bottom: 4px solid var(--expo-red); padding: 10px 20px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .header-title { font-size: 14px; font-weight: bold; color: var(--expo-blue); text-align: left; }
+    .container { max-width: 500px; margin: 16px auto; padding: 0 12px 40px; }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    .login-card { background: white; padding: 24px; border-radius: 12px; border: 1px solid var(--expo-border); }
+    .input-field { width: 100%; padding: 12px; font-size: 16px; border: 1px solid #D1D5DB; border-radius: 6px; margin: 16px 0; }
+    .btn-primary { width: 100%; padding: 12px; background: var(--expo-blue); color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+
+    .clock-banner {
+      background: #1E293B; color: #F8FAFC; border-radius: 8px; padding: 10px 16px; margin-bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .clock-time { font-family: monospace; font-size: 22px; font-weight: bold; color: #38BDF8; }
+
+    .reload-btn {
+      width: 100%; padding: 12px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px;
+      background: var(--expo-blue); color: white; margin-bottom: 12px; cursor: pointer;
+    }
+    .reload-btn:disabled { background: #9CA3AF; }
+
+    .card { background: white; border-radius: 12px; border: 1px solid var(--expo-border); overflow: hidden; }
+    .card-header { background: var(--expo-blue); color: white; padding: 10px 16px; font-size: 12px; font-weight: bold; }
+    .slot-list { display: flex; flex-direction: column; gap: 8px; padding: 16px; position: relative; }
+    .slot-item { display: flex; align-items: center; justify-content: space-between; background: #F9FAFB; border: 1px solid #E5E7EB; padding: 8px 12px; border-radius: 6px; }
+    .slot-status { font-size: 20px; font-weight: bold; width: 30px; }
+    .status-batsu { color: var(--expo-red); }
+    .status-maru { color: #10B981; }
+    .btn-apply { padding: 8px 16px; font-size: 12px; font-weight: bold; background: var(--expo-blue); color: white; border: none; border-radius: 4px; cursor: pointer; }
+    .btn-apply:disabled { background: #D1D5DB; }
+
+    .overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--expo-blue); }
+
+    .admin-table { width: 100%; border-collapse: collapse; margin-top: 12px; background: white; }
+    .admin-table th, .admin-table td { border: 1px solid #D1D5DB; padding: 8px; font-size: 13px; text-align: center; }
+    .admin-table th { background: #F3F4F6; }
+
+    .modal { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index:100; }
+    .modal.active { display: flex; }
+    .modal-card { background: white; padding: 24px; border-radius: 12px; width: 85%; max-width: 340px; text-align: center; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">EXPO 2025 大阪・関西万博<span>当日予約チャレンジ</span></div>
+  <div id="userInfoHeader" style="font-size:12px; font-weight:bold;"></div>
+</header>
+
+<div class="container">
+
+  <!-- STEP 1: ログイン画面 -->
+  <div id="screenLogin" class="screen active">
+    <div class="login-card">
+      <h3>万博ID ログイン</h3>
+      <p style="font-size:12px; color:#6B7280;">当日予約に参加するニックネームを入力してください</p>
+      <input type="text" id="usernameInput" class="input-field" placeholder="例: 万博太郎" maxlength="10">
+      <button class="btn-primary" onclick="login()">万博IDでログイン</button>
+    </div>
+  </div>
+
+  <!-- STEP 2: 待機画面 -->
+  <div id="screenWaiting" class="screen">
+    <div class="login-card">
+      <div style="font-size:40px; margin-bottom:10px;">✅</div>
+      <h3>ログインしました</h3>
+      <p style="font-size:13px; color:#4B5563;">主催者がゲームを開始するまでこのままお待ちください...</p>
+    </div>
+  </div>
+
+  <!-- STEP 3: 予約ゲーム画面 -->
+  <div id="screenGame" class="screen">
+    <div class="clock-banner">
+      <span style="font-size:12px; color:#94A3B8;">システム標準時刻</span>
+      <span id="clockDisplay" class="clock-time">17:59:50</span>
+    </div>
+
+    <button id="reloadBtn" class="reload-btn" onclick="reloadScreen()">🔄 画面更新 (0.5s)</button>
+
+    <div class="card">
+      <div class="card-header">当日順番待ち予約 (18:00受付開始)</div>
+      <div class="slot-list">
+        <div id="reloadingOverlay" class="overlay" style="display:none;">画面再読み込み中...</div>
+        <script>
+          const slotTimes = ["① 10:00〜", "② 12:00〜", "③ 14:00〜", "④ 16:00〜", "⑤ 18:00〜"];
+          slotTimes.forEach((t, i) => {
+            document.write(`
+              <div class="slot-item">
+                <span style="font-size:12px; font-weight:bold;">${t}</span>
+                <span id="symbol-${i}" class="slot-status status-batsu">✕</span>
+                <button id="apply-btn-${i}" class="btn-apply" onclick="pressApply(${i})">予約</button>
+              </div>
+            `);
+          });
+        </script>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理用画面（PC側） -->
+  <div id="adminPanel" style="display:none; margin-top:24px; text-align:left;">
+    <hr>
+    <h3>🛠 管理者コントロールパネル</h3>
+    <button class="btn-primary" style="background:#111827;" onclick="adminStartGame()">🎮 全員一斉ゲームスタート</button>
+    
+    <h4 style="margin-top:20px;">📊 リアルタイム結果順位一覧</h4>
+    <table class="admin-table">
+      <thead>
+        <tr><th>順位</th><th>ユーザー名</th><th>確保枠</th><th>要した時間</th></tr>
+      </thead>
+      <tbody id="adminTableBody">
+        <tr><td colspan="4">まだ記録はありません</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- ポップアップ結果 -->
+<div id="resultModal" class="modal">
+  <div class="modal-card">
+    <div id="modalIcon" style="font-size:44px;">🎉</div>
+    <h3 id="modalTitle">予約完了</h3>
+    <p id="modalMessage" style="font-size:14px; color:#4B5563;"></p>
+    <button class="btn-primary" onclick="closeModal()">OK</button>
+  </div>
+</div>
+
+<script>
+  const socket = io();
+  let username = '';
+  let seenSlots = [false, false, false, false, false];
+  const slotNames = ["10:00〜", "12:00〜", "14:00〜", "16:00〜", "18:00〜"];
+
+  const isAdmin = window.location.search.includes('admin=true') || window.location.pathname.includes('/admin');
+  if (isAdmin) {
+    document.getElementById('adminPanel').style.display = 'block';
+  }
+
+  function showScreen(screenId) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(screenId).classList.add('active');
+  }
+
+  function login() {
+    const input = document.getElementById('usernameInput').value.trim();
+    if (!input) return alert('名前を入力してください');
+    username = input;
+    document.getElementById('userInfoHeader').innerText = `ID: ${username}`;
+    showScreen('screenWaiting');
+  }
+
+  socket.on('init-state', (data) => {
+    if (data.gameState === 'running') showScreen('screenGame');
+    if (data.results) renderAdminTable(data.results);
+  });
+
+  socket.on('game-started', (data) => {
+    seenSlots = [false, false, false, false, false];
+    for(let i=0; i<5; i++) {
+      document.getElementById(`symbol-${i}`).innerText = "✕";
+      document.getElementById(`symbol-${i}`).className = "slot-status status-batsu";
+      document.getElementById(`apply-btn-${i}`).disabled = false;
+    }
+    showScreen('screenGame');
+  });
+
+  socket.on('clock-tick', (totalSec) => {
+    let hrs = Math.floor(totalSec / 3600);
+    let mins = Math.floor((totalSec % 3600) / 60);
+    let secs = totalSec % 60;
+    document.getElementById('clockDisplay').innerText = 
+      `${hrs<10?'0'+hrs:hrs}:${mins<10?'0'+mins:mins}:${secs<10?'0'+secs:secs}`;
+  });
+
+  function reloadScreen() {
+    const btn = document.getElementById('reloadBtn');
+    const overlay = document.getElementById('reloadingOverlay');
+    btn.disabled = true;
+    overlay.style.display = 'flex';
+
+    socket.emit('request-reload');
+
+    setTimeout(() => {
+      overlay.style.display = 'none';
+      btn.disabled = false;
+    }, 500);
+  }
+
+  socket.on('reload-response', (availableSlots) => {
+    availableSlots.forEach((isOpen, i) => {
+      if (isOpen) {
+        seenSlots[i] = true;
+        const sym = document.getElementById(`symbol-${i}`);
+        sym.innerText = "◯";
+        sym.className = "slot-status status-maru";
+      }
+    });
+  });
+
+  function pressApply(slotIndex) {
+    socket.emit('submit-reservation', {
+      username: username,
+      slotIndex: slotIndex,
+      isSeenOpen: seenSlots[slotIndex]
+    });
+  }
+
+  socket.on('reservation-result', (res) => {
+    if (res.success) {
+      showModal("🎉", "予約成功！", `枠開放から <strong>${res.timeCost} 秒</strong> で完了画面へ進みました！`);
+      for(let i=0; i<5; i++) document.getElementById(`apply-btn-${i}`).disabled = true;
+    } else {
+      showModal("⚠️", "予約失敗", res.message);
+    }
+  });
+
+  socket.on('update-rankings', (results) => {
+    renderAdminTable(results);
+  });
+
+  function renderAdminTable(results) {
+    const tbody = document.getElementById('adminTableBody');
+    if (results.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4">まだ記録はありません</td></tr>';
+      return;
+    }
+    tbody.innerHTML = results.map((r, index) => `
+      <tr>
+        <td><strong>${index + 1}位</strong></td>
+        <td>${r.username}</td>
+        <td>${slotNames[r.slotIndex]}</td>
+        <td><strong>${r.timeCost}秒</strong></td>
+      </tr>
+    `).join('');
+  }
+
+  function adminStartGame() {
+    socket.emit('admin-start-game');
+  }
+
+  function showModal(icon, title, msg) {
+    document.getElementById('modalIcon').innerText = icon;
+    document.getElementById('modalTitle').innerText = title;
+    document.getElementById('modalMessage').innerHTML = msg;
+    document.getElementById('resultModal').classList.add('active');
+  }
+
+  function closeModal() {
+    document.getElementById('resultModal').classList.remove('active');
+  }
+</script>
+
+</body>
+</html>
